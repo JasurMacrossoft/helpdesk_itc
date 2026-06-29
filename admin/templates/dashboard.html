@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+
+{% block content %}
+<!-- Stats row -->
+<div class="stats-grid mb-6">
+  <div class="stat-card blue">
+    <div class="stat-label">Open</div>
+    <div class="stat-value blue">{{ stats.get('open', 0) }}</div>
+  </div>
+  <div class="stat-card amber">
+    <div class="stat-label">In Progress</div>
+    <div class="stat-value amber">{{ stats.get('in_progress', 0) }}</div>
+  </div>
+  <div class="stat-card green">
+    <div class="stat-label">Resolved</div>
+    <div class="stat-value green">{{ stats.get('resolved', 0) }}</div>
+  </div>
+  <div class="stat-card muted">
+    <div class="stat-label">Total</div>
+    <div class="stat-value muted">{{ stats.get('total', 0) }}</div>
+  </div>
+</div>
+
+<!-- Recent open tickets -->
+<div class="card">
+  <div class="card-header">
+    <span>Recent Open Tickets</span>
+    <a href="{{ url_for('tickets') }}" class="btn btn-ghost btn-sm">View all →</a>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Employee</th>
+          <th>Organisation</th>
+          <th>System</th>
+          <th>Created</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in tickets %}
+        <tr class="row-link" onclick="location.href='{{ url_for('ticket_detail', ticket_id=t.id) }}'">
+          <td class="td-mono">{{ t.ticket_number }}</td>
+          <td class="td-primary">{{ t.employee_name }}</td>
+          <td>{{ t.organisation_name or '—' }}</td>
+          <td><span class="pill">{{ t.is_name }}</span></td>
+          <td class="text-muted">{{ t.created_at[:10] }}</td>
+          <td>
+            {% if t.status == 'open' %}<span class="badge badge-open">open</span>
+            {% elif t.status == 'in_progress' %}<span class="badge badge-progress">in progress</span>
+            {% elif t.status == 'resolved' %}<span class="badge badge-resolved">resolved</span>
+            {% else %}<span class="badge badge-closed">{{ t.status }}</span>{% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:32px;">No open tickets</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

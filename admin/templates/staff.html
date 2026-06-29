@@ -1,0 +1,331 @@
+{% extends "base.html" %}
+{% block title %}Staff{% endblock %}
+{% block page_title %}Staff Management{% endblock %}
+
+{% block extra_head %}
+<style>
+.staff-table-col-systems { max-width: 200px; }
+.system-tag {
+  display: inline-flex; align-items: center;
+  padding: 1px 7px; border-radius: 3px;
+  font-family: var(--mono); font-size: 10px;
+  background: rgba(79,156,249,0.1);
+  color: var(--accent);
+  border: 1px solid rgba(79,156,249,0.25);
+  margin: 1px;
+}
+.tg-tag {
+  font-family: var(--mono); font-size: 11px;
+  color: var(--text-muted);
+}
+/* Modal */
+.modal-backdrop {
+  display: none;
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.6);
+  z-index: 200;
+  align-items: center;
+  justify-content: center;
+}
+.modal-backdrop.open { display: flex; }
+.modal {
+  background: var(--bg1);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  width: 520px;
+  max-width: 95vw;
+  max-height: 90vh;
+  overflow-y: auto;
+  box-shadow: 0 24px 64px rgba(0,0,0,0.5);
+}
+.modal-header {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  font-family: var(--mono); font-size: 12px; color: var(--text-secondary);
+  text-transform: uppercase; letter-spacing: 0.05em;
+}
+.modal-close {
+  background: none; border: none; color: var(--text-muted);
+  cursor: pointer; font-size: 18px; line-height: 1;
+  padding: 2px 6px; border-radius: 4px;
+  transition: color 0.15s;
+}
+.modal-close:hover { color: var(--text-primary); background: var(--bg3); }
+.modal-body { padding: 20px; }
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.systems-checklist {
+  max-height: 130px;
+  overflow-y: auto;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 8px 10px;
+}
+.systems-checklist label {
+  display: flex; align-items: center; gap: 8px;
+  margin-bottom: 6px;
+  font-weight: normal;
+  cursor: pointer;
+  text-transform: none;
+  letter-spacing: 0;
+  font-family: var(--sans);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.systems-checklist label:last-child { margin-bottom: 0; }
+.systems-checklist input[type=checkbox] { accent-color: var(--accent); width: 14px; height: 14px; }
+input[type=number] {
+  width: 100%;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--text-primary);
+  padding: 9px 12px;
+  font-size: 13.5px;
+  font-family: var(--sans);
+  outline: none;
+  transition: border-color 0.15s;
+}
+input[type=number]:focus { border-color: var(--accent); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="grid-2" style="align-items:start">
+
+  <!-- ── Staff list ── -->
+  <div class="card" style="grid-column: 1 / -1">
+    <div class="card-header">Team Members</div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Username</th>
+            <th>Role</th>
+            <th>Telegram</th>
+            <th>Systems</th>
+            <th>Regions</th>
+            <th>Status</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for s in staff %}
+          <tr>
+            <td class="td-primary">{{ s.full_name }}</td>
+            <td class="td-mono">{{ s.username }}</td>
+            <td><span class="pill">{{ s.role }}</span></td>
+            <td class="tg-tag">
+              {% if s.tg_username %}@{{ s.tg_username }}{% endif %}
+              {% if s.tg_user_id %}<span style="color:var(--border-hi);"> · {{ s.tg_user_id }}</span>{% endif %}
+              {% if not s.tg_username and not s.tg_user_id %}<span style="color:var(--border-hi)">—</span>{% endif %}
+            </td>
+            <td class="staff-table-col-systems">
+              {% for sys in systems if sys.id in s.system_ids %}
+                <span class="system-tag">{{ sys.name }}</span>
+              {% else %}
+                <span style="color:var(--border-hi);font-size:12px;">—</span>
+              {% endfor %}
+            </td>
+            <td>
+              {% if s.is_active %}
+                <span style="color:var(--green);font-size:12px;">● Active</span>
+              {% else %}
+                <span style="color:var(--text-muted);font-size:12px;">○ Inactive</span>
+              {% endif %}
+            </td>
+            <td>
+              <button class="btn btn-ghost btn-sm"
+                onclick="openEditModal({{ s|tojson }}, {{ systems|tojson }})">
+                Edit
+              </button>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:24px;">No staff found</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ── Create staff ── -->
+  <div class="card" style="grid-column: 1 / -1">
+    <div class="card-header">Add Staff Member</div>
+    <div class="card-body">
+      <form method="POST" action="{{ url_for('create_staff') }}">
+        <div class="form-row">
+          <div class="form-group">
+            <label>Full Name</label>
+            <input type="text" name="full_name" placeholder="Jane Smith" required>
+          </div>
+          <div class="form-group">
+            <label>Username</label>
+            <input type="text" name="username" placeholder="jsmith" required>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Password</label>
+            <input type="password" name="password" placeholder="Min 8 characters" required minlength="8">
+          </div>
+          <div class="form-group">
+            <label>Role</label>
+            <select name="role">
+              <option value="agent">Agent</option>
+              <option value="admin">Admin</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Telegram User ID</label>
+            <input type="number" name="tg_user_id" placeholder="e.g. 123456789">
+          </div>
+          <div class="form-group">
+            <label>Telegram Username</label>
+            <input type="text" name="tg_username" placeholder="username (without @)">
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Systems Responsible For</label>
+          <div class="systems-checklist">
+            {% for sys in systems %}
+            <label>
+              <input type="checkbox" name="system_ids" value="{{ sys.id }}">
+              {{ sys.name }}
+            </label>
+            {% else %}
+            <span style="color:var(--text-muted);font-size:12px;">No systems configured yet</span>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Regions Responsible For</label>
+          <div class="systems-checklist">
+            {% for r in regions %}
+            <label>
+              <input type="checkbox" name="regions" value="{{ r }}">
+              {{ r }}
+            </label>
+            {% endfor %}
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%">Add Member</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ── Edit Modal ── -->
+<div class="modal-backdrop" id="editModal">
+  <div class="modal">
+    <div class="modal-header">
+      Edit Staff Member
+      <button class="modal-close" onclick="closeEditModal()">×</button>
+    </div>
+    <div class="modal-body">
+      <form method="POST" id="editForm" action="">
+        <div class="form-row">
+          <div class="form-group">
+            <label>Full Name</label>
+            <input type="text" name="full_name" id="edit_full_name" required>
+          </div>
+          <div class="form-group">
+            <label>Role</label>
+            <select name="role" id="edit_role">
+              <option value="agent">Agent</option>
+              <option value="admin">Admin</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>New Password <span style="color:var(--text-muted);font-weight:normal;text-transform:none;">(leave blank to keep)</span></label>
+          <input type="password" name="password" placeholder="Leave blank to keep current" minlength="8">
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Telegram User ID</label>
+            <input type="number" name="tg_user_id" id="edit_tg_user_id" placeholder="e.g. 123456789">
+          </div>
+          <div class="form-group">
+            <label>Telegram Username</label>
+            <input type="text" name="tg_username" id="edit_tg_username" placeholder="without @">
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Status</label>
+          <select name="is_active" id="edit_is_active">
+            <option value="true">Active</option>
+            <option value="false">Inactive</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Systems Responsible For</label>
+          <div class="systems-checklist" id="edit_systems">
+            {% for sys in systems %}
+            <label>
+              <input type="checkbox" name="system_ids" value="{{ sys.id }}" data-sys-id="{{ sys.id }}">
+              {{ sys.name }}
+            </label>
+            {% else %}
+            <span style="color:var(--text-muted);font-size:12px;">No systems configured yet</span>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Regions Responsible For</label>
+          <div class="systems-checklist" id="edit_regions">
+            {% for r in regions %}
+            <label>
+              <input type="checkbox" name="regions" value="{{ r }}" data-region="{{ r }}">
+              {{ r }}
+            </label>
+            {% endfor %}
+          </div>
+        </div>
+        <div style="display:flex;gap:10px;margin-top:4px;">
+          <button type="submit" class="btn btn-primary" style="flex:1">Save Changes</button>
+          <button type="button" class="btn btn-ghost" onclick="closeEditModal()">Cancel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+function openEditModal(s, systems) {
+  document.getElementById('edit_full_name').value = s.full_name || '';
+  document.getElementById('edit_role').value = s.role || 'agent';
+  document.getElementById('edit_tg_user_id').value = s.tg_user_id || '';
+  document.getElementById('edit_tg_username').value = s.tg_username || '';
+  document.getElementById('edit_is_active').value = s.is_active ? 'true' : 'false';
+  document.getElementById('editForm').action = '/staff/' + s.id + '/update';
+
+  // Set system checkboxes
+  const checks = document.querySelectorAll('#edit_systems input[type=checkbox]');
+  checks.forEach(cb => {
+    cb.checked = (s.system_ids || []).includes(cb.dataset.sysId);
+  });
+  
+  // Set region checkboxes
+  const regionChecks = document.querySelectorAll('#edit_regions input[type=checkbox]');
+  regionChecks.forEach(cb => {
+    cb.checked = (s.regions || []).includes(cb.dataset.region);
+  });
+
+  document.getElementById('editModal').classList.add('open');
+}
+
+function closeEditModal() {
+  document.getElementById('editModal').classList.remove('open');
+}
+
+// Close on backdrop click
+document.getElementById('editModal').addEventListener('click', function(e) {
+  if (e.target === this) closeEditModal();
+});
+</script>
+{% endblock %}

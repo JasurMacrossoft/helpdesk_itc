@@ -1,0 +1,195 @@
+{% extends "base.html" %}
+{% block title %}Telegram Groups{% endblock %}
+{% block page_title %}Telegram Groups{% endblock %}
+
+{% block extra_head %}
+<style>
+.groups-layout { display: grid; grid-template-columns: 280px 1fr; gap: 20px; height: calc(100vh - 120px); }
+.group-list { display: flex; flex-direction: column; gap: 1px; overflow-y: auto; }
+.group-item {
+  padding: 14px 16px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--border);
+  transition: background 0.12s;
+  text-decoration: none;
+  display: block;
+}
+.group-item:hover { background: var(--bg2); }
+.group-item.active { background: var(--accent-glow); border-left: 2px solid var(--accent); }
+.group-item-name { font-size: 13px; font-weight: 500; color: var(--text-primary); }
+.group-item-meta { font-size: 11px; color: var(--text-muted); font-family: var(--mono); margin-top: 3px; }
+.group-item-badge {
+  float: right;
+  background: var(--bg3);
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+}
+.chat-panel {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg1);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.chat-header {
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg2);
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.chat-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.msg-bubble {
+  max-width: 75%;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  word-break: break-word;
+}
+.msg-bubble.inbound {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  align-self: flex-start;
+}
+.msg-sender {
+  font-size: 11px;
+  font-family: var(--mono);
+  color: var(--accent);
+  margin-bottom: 4px;
+  font-weight: 500;
+}
+.msg-text { color: var(--text-primary); }
+.msg-time { font-size: 10px; color: var(--text-muted); margin-top: 4px; font-family: var(--mono); text-align: right; }
+.empty-state {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  gap: 8px;
+}
+.empty-icon { font-size: 40px; opacity: 0.3; }
+.group-id-tag {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  background: var(--bg3);
+  padding: 2px 6px;
+  border-radius: 3px;
+}
+.no-groups {
+  padding: 32px 16px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="groups-layout">
+  <!-- Left: group list -->
+  <div class="card" style="overflow:hidden; display:flex; flex-direction:column;">
+    <div class="card-header">
+      Active Groups
+      <span style="color:var(--text-muted);font-size:11px;">{{ groups|length }} group{{ 's' if groups|length != 1 }}</span>
+    </div>
+    <div class="group-list">
+      {% if groups %}
+        {% for g in groups %}
+        <a href="{{ url_for('groups_page', group_id=g.group_id) }}"
+           class="group-item {{ 'active' if selected_group|string == g.group_id|string }}">
+          <span class="group-item-badge">{{ g.message_count }}</span>
+          <div class="group-item-name">
+            {% if g.system_name %}
+              {{ g.system_name }}
+            {% else %}
+              Group {{ g.group_id }}
+            {% endif %}
+          </div>
+          <div class="group-item-meta">
+            <span class="group-id-tag">{{ g.group_id }}</span>
+            {% if g.last_message %}
+              · {{ g.last_message[:16].replace('T',' ') }}
+            {% endif %}
+          </div>
+        </a>
+        {% endfor %}
+      {% else %}
+        <div class="no-groups">
+          No groups yet.<br>
+          <span style="font-size:11px;">Bot mentions from group chats will appear here.</span>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Right: message feed -->
+  <div class="chat-panel">
+    {% if selected_group %}
+      <div class="chat-header">
+        <div>
+          {% set active_group = groups|selectattr('group_id', 'equalto', selected_group|int)|first %}
+          {% if active_group and active_group.system_name %}
+            <span style="color:var(--text-primary);font-weight:500;">{{ active_group.system_name }}</span>
+            <span style="margin-left:8px;" class="group-id-tag">{{ selected_group }}</span>
+          {% else %}
+            <span style="color:var(--text-primary);font-weight:500;">Group {{ selected_group }}</span>
+          {% endif %}
+        </div>
+        <span style="color:var(--text-muted);font-size:11px;">{{ messages|length }} mention{{ 's' if messages|length != 1 }}</span>
+      </div>
+      <div class="chat-body" id="chatBody">
+        {% if messages %}
+          {% for m in messages %}
+          <div class="msg-bubble inbound">
+            <div class="msg-sender">
+              {% if m.username %}@{{ m.username }}{% else %}user:{{ m.user_id }}{% endif %}
+            </div>
+            <div class="msg-text">{{ m.text }}</div>
+            <div class="msg-time">{{ m.created_at[:16].replace('T', ' ') if m.created_at else '' }}</div>
+          </div>
+          {% endfor %}
+        {% else %}
+          <div class="empty-state">
+            <div class="empty-icon">💬</div>
+            <div>No mentions yet in this group</div>
+            <div style="font-size:11px;">Messages appear when someone @mentions the bot</div>
+          </div>
+        {% endif %}
+      </div>
+    {% else %}
+      <div class="empty-state">
+        <div class="empty-icon">📡</div>
+        <div>Select a group to view mentions</div>
+        <div style="font-size:11px;margin-top:4px;">
+          Bot mentions and /mytickets commands appear here
+        </div>
+      </div>
+    {% endif %}
+  </div>
+</div>
+<script>
+  // Auto-scroll chat to bottom
+  const cb = document.getElementById('chatBody');
+  if (cb) cb.scrollTop = cb.scrollHeight;
+</script>
+{% endblock %}

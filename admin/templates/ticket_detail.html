@@ -1,0 +1,204 @@
+{% extends "base.html" %}
+{% block title %}Ticket #{{ ticket.ticket_number }}{% endblock %}
+{% block page_title %}
+  Ticket <span style="font-family:var(--mono);color:var(--accent)">#{{ ticket.ticket_number }}</span>
+  &nbsp;<span class="badge {% if ticket.status=='open' %}badge-open{% elif ticket.status=='in_progress' %}badge-progress{% elif ticket.status=='resolved' %}badge-resolved{% else %}badge-closed{% endif %}">{{ ticket.status }}</span>
+{% endblock %}
+{% block topbar_actions %}
+<a href="{{ url_for('tickets') }}" class="btn btn-ghost btn-sm">← Back</a>
+{% endblock %}
+
+{% block extra_head %}
+<style>
+.detail-grid { display: grid; grid-template-columns: 1fr 340px; gap: 20px; align-items: start; }
+.info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 20px; }
+.info-field label { font-family:var(--mono);font-size:10px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.08em;display:block;margin-bottom:3px; }
+.info-field .val { font-size:13.5px;color:var(--text-primary); }
+.chat-box { display:flex;flex-direction:column;gap:10px;padding:16px;max-height:420px;overflow-y:auto; }
+.msg { max-width:82%; }
+.msg.user { align-self:flex-start; }
+.msg.agent,.msg.bot { align-self:flex-end; }
+.msg-bubble {
+  padding:10px 14px;
+  border-radius:8px;
+  font-size:13px;
+  line-height:1.5;
+  white-space:pre-wrap;
+  word-break:break-word;
+}
+.msg.user  .msg-bubble { background:var(--bg3);color:var(--text-primary); }
+.msg.agent .msg-bubble { background:rgba(79,156,249,0.12);color:var(--text-primary);border:1px solid rgba(79,156,249,0.2); }
+.msg.bot   .msg-bubble { background:rgba(180,142,255,0.08);color:var(--purple);border:1px solid rgba(180,142,255,0.2); }
+.msg-meta { font-size:10px;font-family:var(--mono);color:var(--text-muted);margin-top:3px;padding:0 2px; }
+.msg.agent .msg-meta,.msg.bot .msg-meta { text-align:right; }
+.compose { padding:14px 16px;border-top:1px solid var(--border);display:flex;gap:10px; }
+.compose textarea { flex:1;min-height:60px;resize:none;margin:0; }
+.ai-suggestion {
+  background:var(--bg2);
+  border:1px solid var(--border);
+  border-radius:6px;
+  padding:14px;
+  margin-bottom:10px;
+  cursor:pointer;
+  transition:border-color .15s;
+}
+.ai-suggestion:hover { border-color:var(--accent); }
+.ai-suggestion .ai-score { font-family:var(--mono);font-size:10px;color:var(--green);float:right; }
+.ai-suggestion .ai-is { font-family:var(--mono);font-size:10px;color:var(--text-muted);margin-bottom:4px; }
+.ai-suggestion .ai-problem { font-size:12px;color:var(--text-secondary);margin-bottom:8px; }
+.ai-suggestion .ai-solution { font-size:13px;color:var(--text-primary);line-height:1.5; }
+.section-title { font-family:var(--mono);font-size:10px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:12px; }
+</style>
+{% endblock %}
+
+{% block content %}
+{% if ticket %}
+<div class="detail-grid">
+
+  <!-- Left column -->
+  <div>
+    <!-- Ticket info -->
+    <div class="card mb-4">
+      <div class="card-header">Ticket Information</div>
+      <div class="card-body">
+        <div class="info-grid">
+          <div class="info-field"><label>Employee</label><div class="val">{{ ticket.employee_name }}</div></div>
+          <div class="info-field"><label>Phone</label><div class="val" style="font-family:var(--mono)">{{ ticket.phone }}</div></div>
+          <div class="info-field"><label>Organisation</label><div class="val">{{ ticket.organisation_name or '—' }}</div></div>
+          <div class="info-field"><label>Information System</label><div class="val"><span class="pill">{{ ticket.system_name or ticket.is_name }}</span></div></div>
+          <div class="info-field"><label>Language</label><div class="val" style="text-transform:uppercase;font-family:var(--mono)">{{ ticket.language }}</div></div>
+          <div class="info-field"><label>Created</label><div class="val" style="font-family:var(--mono)">{{ ticket.created_at[:19].replace('T',' ') }}</div></div>
+        </div>
+        <hr class="divider">
+        <div class="info-field">
+          <label>Problem Description</label>
+          <div class="val" style="line-height:1.6;white-space:pre-wrap;">{{ ticket.description }}</div>
+        </div>
+        {% if ticket.resolved_by_user is not none %}
+        <hr class="divider">
+        <div class="info-field">
+          <label>User Resolution Confirmation</label>
+          <div class="val" style="color:{{ 'var(--green)' if ticket.resolved_by_user else 'var(--red)' }}">
+            {{ '✅ Confirmed resolved' if ticket.resolved_by_user else '❌ Not resolved — reopened' }}
+          </div>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Chat thread -->
+    <div class="card mb-4">
+      <div class="card-header">Conversation Thread</div>
+      <div class="chat-box" id="chat-box">
+        {% for m in messages %}
+        <div class="msg {{ m.sender }}">
+          <div class="msg-bubble">{{ m.body }}</div>
+          <div class="msg-meta">{{ m.sender }} · {{ m.created_at[11:16] }}</div>
+        </div>
+        {% else %}
+        <div style="text-align:center;color:var(--text-muted);font-size:13px;padding:24px;">No messages yet</div>
+        {% endfor %}
+      </div>
+      {% if ticket.status not in ('closed',) %}
+      <form method="POST" action="{{ url_for('send_message', ticket_id=ticket.id) }}" class="compose">
+        <textarea name="body" placeholder="Type your reply to the user…" required></textarea>
+        <button type="submit" class="btn btn-primary">Send</button>
+      </form>
+      {% endif %}
+    </div>
+
+    <!-- Save solution -->
+    {% if ticket.status in ('resolved', 'closed') %}
+    <div class="card">
+      <div class="card-header">Save to Knowledge Base</div>
+      <div class="card-body">
+        <p class="text-muted mb-4">Save the solution for this ticket so it can be suggested for similar future issues.</p>
+        <form method="POST" action="{{ url_for('save_solution', ticket_id=ticket.id) }}">
+          <div class="form-group">
+            <label>Solution Description</label>
+            <textarea name="solution_text" placeholder="Describe exactly what was done to resolve the issue…" style="min-height:100px"></textarea>
+          </div>
+          <button type="submit" class="btn btn-success">💾 Save to Knowledge Base</button>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- Right column -->
+  <div>
+    <!-- Status management -->
+    <div class="card mb-4">
+      <div class="card-header">Manage Status</div>
+      <div class="card-body">
+        <form method="POST" action="{{ url_for('update_status', ticket_id=ticket.id) }}">
+          <div class="form-group">
+            <label>Status</label>
+            <select name="status">
+              <option value="open"        {{ 'selected' if ticket.status == 'open' }}>Open</option>
+              <option value="in_progress" {{ 'selected' if ticket.status == 'in_progress' }}>In Progress</option>
+              <option value="resolved"    {{ 'selected' if ticket.status == 'resolved' }}>Resolved</option>
+              <option value="closed"      {{ 'selected' if ticket.status == 'closed' }}>Closed</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Assign To</label>
+            <select name="assigned_to">
+              <option value="">Unassigned</option>
+              {% for s in staff %}
+              <option value="{{ s.id }}" {{ 'selected' if ticket.assigned_to == s.id }}>{{ s.full_name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%">Update Status</button>
+        </form>
+        {% if ticket.status == 'resolved' %}
+        <p class="text-muted mt-4" style="font-size:11px;line-height:1.5;">Changing to <strong>Resolved</strong> will send a confirmation prompt to the user via Telegram.</p>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- AI Suggestions -->
+    <div class="card">
+      <div class="card-header">
+        <span>🤖 AI Solution Hints</span>
+        <span style="font-size:10px;color:var(--purple)">Knowledge Base</span>
+      </div>
+      <div class="card-body">
+        {% if suggestions %}
+          <p class="text-muted mb-4" style="font-size:11px;">Similar resolved tickets found. Click to copy to reply box.</p>
+          {% for s in suggestions %}
+          <div class="ai-suggestion" onclick="copyToReply(`{{ s.solution_text | replace('`','\\`') }}`)">
+            {% if s.score %}<span class="ai-score">{{ "%.0f"|format(s.score * 100) }}% match</span>{% endif %}
+            <div class="ai-is">{{ s.is_name }}</div>
+            <div class="ai-problem">{{ s.problem_summary[:100] }}{% if s.problem_summary|length > 100 %}…{% endif %}</div>
+            <div class="ai-solution">{{ s.solution_text[:200] }}{% if s.solution_text|length > 200 %}…{% endif %}</div>
+          </div>
+          {% endfor %}
+        {% else %}
+          <div style="text-align:center;padding:20px;color:var(--text-muted);font-size:13px;">
+            No similar solutions found yet.<br>
+            <span style="font-size:11px;">Solutions grow as tickets are resolved.</span>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+</div>
+{% else %}
+<div class="card"><div class="card-body" style="text-align:center;color:var(--text-muted)">Ticket not found.</div></div>
+{% endif %}
+
+<script>
+// Scroll chat to bottom
+const chatBox = document.getElementById('chat-box');
+if (chatBox) chatBox.scrollTop = chatBox.scrollHeight;
+
+// Copy AI suggestion to compose textarea
+function copyToReply(text) {
+  const ta = document.querySelector('.compose textarea');
+  if (ta) { ta.value = text; ta.focus(); }
+}
+</script>
+{% endblock %}
